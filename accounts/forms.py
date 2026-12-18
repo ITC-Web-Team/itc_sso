@@ -27,8 +27,8 @@ class RegistrationForm(UserCreationForm):
         )
 
     def clean_roll(self):
-        roll = self.cleaned_data.get('roll')
-        if Profile.objects.filter(roll=roll, email_verified=True).exists():
+        roll = (self.cleaned_data.get('roll') or '').strip().lower()
+        if Profile.objects.filter(roll__iexact=roll, email_verified=True).exists():
             raise forms.ValidationError("A user with that roll number already exists and is verified.")
         return roll
 

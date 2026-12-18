@@ -4,7 +4,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
 from .models import Profile, Project, LoginSession, SSOSession
 from .forms import RegistrationForm, LoginForm, EditProfileForm, ProjectForm
-from .utils import send_verification_email, send_reset_password_email, generate_encrypted_id
+from .utils import send_verification_email, send_reset_password_email, generate_encrypted_id, normalize_roll, find_user_by_roll
 from django.http import JsonResponse
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -57,9 +57,11 @@ def login_view(request):
 
     if request.method == 'POST':
         try:
-            roll = request.POST.get('username')
+            roll = normalize_roll(request.POST.get('username'))
             password = request.POST.get('password')
-            user = authenticate(request, username=roll, password=password)
+            # Legacy accounts may still have an uppercase username; match case-insensitively
+            existing = find_user_by_roll(roll)
+            user = authenticate(request, username=existing.username if existing else roll, password=password)
 
             if user is not None:
                 if user.profile.email_verified:
@@ -132,8 +134,12 @@ def register(request):
             degree = form.cleaned_data["degree"]
             password = form.cleaned_data["password1"]
 
-            # Check if an unverified user exists
-            user, created = User.objects.get_or_create(username=roll)
+            # Check if an unverified user exists (case-insensitive; stored lowercase)
+            roll = normalize_roll(roll)
+            user = find_user_by_roll(roll)
+            created = user is None
+            if created:
+                user = User.objects.create(username=roll)
 
             if created:
                 user.set_password(password)
@@ -150,6 +156,7 @@ def register(request):
                 )
             else:
                 profile = Profile.objects.get(user=user)
+                profile.roll = roll
                 if profile.email_verified:
                     messages.error(request, "This roll number is already registered and verified.")
                     return redirect('login')
@@ -206,9 +213,11 @@ def forgotpassword(request):
     Handle password reset requests. Send a reset password email to the user.
     """
     if request.method == 'POST':
-        roll = request.POST.get('roll')
+        roll = normalize_roll(request.POST.get('roll'))
         try:
-            user = User.objects.get(username=roll)
+            user = find_user_by_roll(roll)
+            if user is None:
+                raise User.DoesNotExist
             send_reset_password_email(user)
             messages.success(request, 'Password reset email sent. Please check your email.')
             return redirect('login')

@@ -110,3 +110,20 @@ def generate_encrypted_id(user_id, project_id):
         time.sleep(1)
         return generate_encrypted_id(user_id, project_id)
     return encrypted_id
+
+
+
+def normalize_roll(roll):
+    """Roll numbers are stored lowercase, so 21B050001 and 21b050001 are the same account."""
+    return (roll or '').strip().lower()
+
+
+def find_user_by_roll(roll):
+    """
+    Case-insensitive user lookup. Returns the User, or None if there is no match
+    or the match is ambiguous (legacy duplicates not yet merged with
+    `manage.py merge_duplicate_rolls`).
+    """
+    from django.contrib.auth.models import User
+    users = list(User.objects.filter(username__iexact=normalize_roll(roll))[:2])
+    return users[0] if len(users) == 1 else None
