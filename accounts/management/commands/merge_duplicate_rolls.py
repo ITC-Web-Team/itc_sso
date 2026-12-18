@@ -26,7 +26,14 @@ class Command(BaseCommand):
         with transaction.atomic():
             for key, users in groups.items():
                 keeper = self.pick_keeper(users)
-                for dup in (u for u in users if u.pk != keeper.pk):
+                dups = [u for u in users if u.pk != keeper.pk]
+                # Same IITB email, so a verification on any duplicate carries over
+                inherit_verified = any(
+                    getattr(d, 'profile', None) and d.profile.email_verified for d in dups
+                )
+                if apply and inherit_verified and getattr(keeper, 'profile', None):
+                    Profile.objects.filter(user=keeper).update(email_verified=True)
+                for dup in dups:
                     self.stdout.write(f'merge {dup.username!r} (id={dup.pk}) -> {keeper.username!r} (id={keeper.pk})')
                     merged += 1
                     if apply:
@@ -55,10 +62,14 @@ class Command(BaseCommand):
 
     @staticmethod
     def pick_keeper(users):
-        """Prefer a verified account, then the one with the most recent login, then the oldest."""
+        """
+        Prefer the account whose username is already lowercase (its password wins),
+        then a verified account, then the most recent login, then the oldest.
+        """
         def score(u):
             profile = getattr(u, 'profile', None)
             return (
+                u.username == u.username.lower(),
                 bool(profile and profile.email_verified),
                 u.last_login.timestamp() if u.last_login else 0,
             )
