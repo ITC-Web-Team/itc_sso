@@ -48,6 +48,7 @@ class Profile(models.Model):
         ('M.Tech', 'M.Tech'),
         ('PhD', 'PhD'),
         ('MS', 'MS'),
+        ('BS', 'BS'),
         ('MBA', 'MBA'),
         ('M.Des', 'M.Des'),
         ('M.Sc', 'M.Sc'),
